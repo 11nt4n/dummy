@@ -1,0 +1,183 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Dashboard - Enterprise Leave Portal</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="layout">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-icon">🏢</div>
+      <div class="brand-text"><h2>Leave Portal</h2><span>Enterprise HRMS</span></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-section-title">Main Menu</div>
+        <a href="/dashboard" class="nav-item active"><span class="nav-icon">📊</span> Dashboard</a>
+        <a href="/apply"     class="nav-item"><span class="nav-icon">➕</span> Apply Leave</a>
+        <a href="/profile"   class="nav-item"><span class="nav-icon">👤</span> My Profile</a>
+      </div>
+      <div class="nav-section" id="admin-section" style="display:none">
+        <div class="nav-section-title">Administration</div>
+        <a href="/admin" class="nav-item"><span class="nav-icon">⚙️</span> Admin Panel</a>
+      </div>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-info">
+        <div class="user-avatar" id="sidebar-avatar">?</div>
+        <div class="user-details">
+          <div class="u-name" id="sidebar-name">Loading...</div>
+          <div class="u-role" id="sidebar-role">--</div>
+        </div>
+      </div>
+      <button class="nav-item" onclick="logout()" style="margin-top:8px;color:var(--danger)">
+        <span class="nav-icon">🚪</span> Logout
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main-content">
+    <div class="topbar">
+      <div class="topbar-left">
+        <h1>Dashboard</h1>
+        <p id="greeting">Welcome back!</p>
+      </div>
+      <div class="topbar-right">
+        <a href="/apply" class="btn btn-primary btn-sm">➕ Apply Leave</a>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <!-- Stats -->
+      <div class="stat-grid" id="stat-grid">
+        <div class="stat-card">
+          <div class="stat-icon icon-purple">📅</div>
+          <div class="stat-info"><div class="s-value" id="s-annual">--</div><div class="s-label">Annual Leave Remaining</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-blue">🤒</div>
+          <div class="stat-info"><div class="s-value" id="s-sick">--</div><div class="s-label">Sick Leave Remaining</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-yellow">⏳</div>
+          <div class="stat-info"><div class="s-value" id="s-pending">--</div><div class="s-label">Pending Requests</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-green">✅</div>
+          <div class="stat-info"><div class="s-value" id="s-approved">--</div><div class="s-label">Approved This Year</div></div>
+        </div>
+      </div>
+
+      <!-- Leave History -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">📋 My Leave Requests</h2>
+          <a href="/apply" class="btn btn-secondary btn-sm">New Request</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Type</th>
+                <th>Start Date</th>
+                <th>End Date</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th>Submitted</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="leave-tbody">
+              <tr><td colspan="8" class="loading">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const token = localStorage.getItem('token');
+const user  = JSON.parse(localStorage.getItem('user') || '{}');
+
+if (!token) window.location.href = '/login';
+
+// Setup sidebar
+document.getElementById('sidebar-name').textContent = user.full_name || user.username;
+document.getElementById('sidebar-role').textContent  = user.role;
+document.getElementById('sidebar-avatar').textContent = (user.full_name || user.username || '?')[0].toUpperCase();
+document.getElementById('greeting').textContent = 'Welcome back, ' + (user.full_name || user.username) + '!';
+if (user.role === 'admin') document.getElementById('admin-section').style.display = '';
+
+async function loadProfile() {
+  const res = await fetch('/api/profile', { headers: { Authorization: 'Bearer ' + token } });
+  const data = await res.json();
+  if (data.balance) {
+    const annualLeft = data.balance.annual_total - data.balance.annual_used;
+    const sickLeft   = data.balance.sick_total - data.balance.sick_used;
+    document.getElementById('s-annual').textContent = annualLeft + ' days';
+    document.getElementById('s-sick').textContent   = sickLeft + ' days';
+  }
+}
+
+async function loadLeaves() {
+  const res  = await fetch('/api/leave', { headers: { Authorization: 'Bearer ' + token } });
+  const list = await res.json();
+
+  let pending = 0, approved = 0;
+  const tbody = document.getElementById('leave-tbody');
+
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">📭</div><p>No leave requests yet. <a href="/apply" style="color:var(--primary-light)">Apply now</a></p></div></td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(l => {
+    if (l.status === 'pending')  pending++;
+    if (l.status === 'approved') approved++;
+    const badge = `<span class="badge badge-${l.status}">${l.status}</span>`;
+    const date  = d => new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+    // NOTE: reason rendered as innerHTML (intentional XSS vulnerability)
+    return `<tr>
+      <td><a href="/leave/${l.id}" style="color:var(--primary-light);font-weight:600">#${l.id}</a></td>
+      <td>${l.leave_type}</td>
+      <td>${date(l.start_date)}</td>
+      <td>${date(l.end_date)}</td>
+      <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${l.reason || '-'}</td>
+      <td>${badge}</td>
+      <td class="text-muted">${date(l.created_at)}</td>
+      <td>
+        <a href="/leave/${l.id}" class="btn btn-secondary btn-sm">View</a>
+        ${l.status==='pending' ? `<button onclick="deleteLeave(${l.id})" class="btn btn-danger btn-sm" style="margin-left:4px">Delete</button>` : ''}
+      </td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('s-pending').textContent  = pending;
+  document.getElementById('s-approved').textContent = approved;
+}
+
+async function deleteLeave(id) {
+  if (!confirm('Delete this leave request?')) return;
+  await fetch('/api/leave/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+  loadLeaves();
+}
+
+function logout() {
+  localStorage.clear();
+  document.cookie = 'token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+  window.location.href = '/login';
+}
+
+loadProfile();
+loadLeaves();
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Register - Enterprise Leave Portal</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="auth-bg">
+  <div class="auth-card" style="max-width:500px">
+    <div class="auth-logo">
+      <div class="logo-icon">📝</div>
+      <h1>Create Account</h1>
+      <p>Enterprise Leave Portal Registration</p>
+    </div>
+
+    <div id="alert-box" style="display:none"></div>
+
+    <form id="reg-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Full Name *</label>
+          <input id="full_name" type="text" class="form-input" placeholder="John Doe" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Username *</label>
+          <input id="username" type="text" class="form-input" placeholder="john.doe" required/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email Address *</label>
+        <input id="email" type="email" class="form-input" placeholder="john.doe@company.com" required/>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Department</label>
+          <select id="department" class="form-input">
+            <option value="Engineering">Engineering</option>
+            <option value="Marketing">Marketing</option>
+            <option value="Finance">Finance</option>
+            <option value="HR">HR</option>
+            <option value="Operations">Operations</option>
+            <option value="IT">IT</option>
+            <option value="General">General</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone Number</label>
+          <input id="phone" type="text" class="form-input" placeholder="0812-xxxx-xxxx"/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password *</label>
+        <input id="password" type="password" class="form-input" placeholder="Min. 8 characters" required/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Confirm Password *</label>
+        <input id="confirm" type="password" class="form-input" placeholder="Repeat password" required/>
+      </div>
+      <button type="submit" class="btn btn-primary" id="reg-btn">Create Account</button>
+    </form>
+
+    <div class="auth-footer">
+      Already have an account? <a href="/login">Sign in here</a>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('reg-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('reg-btn');
+
+  const password = document.getElementById('password').value;
+  const confirm  = document.getElementById('confirm').value;
+  if (password !== confirm) return showAlert('Passwords do not match', 'error');
+
+  btn.textContent = 'Creating account...';
+  btn.disabled = true;
+
+  const payload = {
+    full_name:  document.getElementById('full_name').value,
+    username:   document.getElementById('username').value,
+    email:      document.getElementById('email').value,
+    department: document.getElementById('department').value,
+    phone:      document.getElementById('phone').value,
+    password,
+    // NOTE: role field can be added here for privilege escalation test
+  };
+
+  try {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.success) {
+      showAlert('Account created successfully! Redirecting...', 'success');
+      setTimeout(() => window.location.href = '/login', 1500);
+    } else {
+      showAlert(data.error || 'Registration failed', 'error');
+    }
+  } catch (err) {
+    showAlert('Connection error', 'error');
+  } finally {
+    btn.textContent = 'Create Account';
+    btn.disabled = false;
+  }
+});
+
+function showAlert(msg, type) {
+  const box = document.getElementById('alert-box');
+  box.style.display = 'flex';
+  box.className = 'alert alert-' + type;
+  box.innerHTML = (type==='error'?'⚠️':'✅') + ' ' + msg;
+}
+</script>
+</body>
+</html>

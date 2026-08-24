@@ -1,0 +1,197 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Leave Detail - Enterprise Leave Portal</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-icon">🏢</div>
+      <div class="brand-text"><h2>Leave Portal</h2><span>Enterprise HRMS</span></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-section-title">Main Menu</div>
+        <a href="/dashboard" class="nav-item"><span class="nav-icon">📊</span> Dashboard</a>
+        <a href="/apply"     class="nav-item"><span class="nav-icon">➕</span> Apply Leave</a>
+        <a href="/profile"   class="nav-item"><span class="nav-icon">👤</span> My Profile</a>
+      </div>
+      <div class="nav-section" id="admin-section" style="display:none">
+        <div class="nav-section-title">Administration</div>
+        <a href="/admin" class="nav-item"><span class="nav-icon">⚙️</span> Admin Panel</a>
+      </div>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-info">
+        <div class="user-avatar" id="sidebar-avatar">?</div>
+        <div class="user-details">
+          <div class="u-name" id="sidebar-name">Loading...</div>
+          <div class="u-role" id="sidebar-role">--</div>
+        </div>
+      </div>
+      <button class="nav-item" onclick="logout()" style="margin-top:8px;color:var(--danger)">
+        <span class="nav-icon">🚪</span> Logout
+      </button>
+    </div>
+  </aside>
+
+  <div class="main-content">
+    <div class="topbar">
+      <div class="topbar-left">
+        <h1>Leave Request Detail</h1>
+        <p>View leave request information</p>
+      </div>
+      <div class="topbar-right">
+        <a href="/dashboard" class="btn btn-secondary btn-sm">← Back to Dashboard</a>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <div style="max-width:640px">
+        <div id="leave-content" class="loading">Loading leave details...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const token = localStorage.getItem('token');
+const user  = JSON.parse(localStorage.getItem('user') || '{}');
+if (!token) window.location.href = '/login';
+
+document.getElementById('sidebar-name').textContent = user.full_name || user.username;
+document.getElementById('sidebar-role').textContent  = user.role;
+document.getElementById('sidebar-avatar').textContent = (user.full_name || user.username || '?')[0].toUpperCase();
+if (user.role === 'admin') document.getElementById('admin-section').style.display = '';
+
+const leaveId = window.location.pathname.split('/').pop();
+
+async function loadLeave() {
+  // IDOR VULNERABILITY: fetches any leave by ID without ownership check
+  const res  = await fetch('/api/leave/' + leaveId, {
+    headers: { Authorization: 'Bearer ' + token }
+  });
+  const data = await res.json();
+
+  if (data.error) {
+    document.getElementById('leave-content').innerHTML =
+      '<div class="alert alert-error">⚠️ ' + data.error + '</div>';
+    return;
+  }
+
+  const date = d => new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'});
+  const badge = `<span class="badge badge-${data.status}" style="font-size:14px;padding:5px 14px">${data.status.toUpperCase()}</span>`;
+
+  const isOwner = data.user_id == user.id;
+  const isAdmin = user.role === 'admin';
+
+  // NOTE: data.reason rendered with innerHTML = XSS vulnerability if stored XSS exists
+  document.getElementById('leave-content').innerHTML = `
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Leave Request #${data.id}</h2>
+          <div class="text-muted" style="margin-top:4px">Submitted on ${date(data.created_at)}</div>
+        </div>
+        ${badge}
+      </div>
+
+      <div class="leave-detail-card">
+        <div class="leave-detail-row">
+          <span class="leave-detail-label">Employee Name</span>
+          <span class="leave-detail-value" style="color:${isOwner?'var(--primary-light)':'var(--warning)'}">
+            ${data.full_name} ${!isOwner ? '⚠️ (not your request)' : ''}
+          </span>
+        </div>
+        <div class="leave-detail-row">
+          <span class="leave-detail-label">Email</span>
+          <span class="leave-detail-value">${data.email}</span>
+        </div>
+        <div class="leave-detail-row">
+          <span class="leave-detail-label">Username</span>
+          <span class="leave-detail-value">${data.username}</span>
+        </div>
+        <div class="leave-detail-row">
+          <span class="leave-detail-label">Department</span>
+          <span class="leave-detail-value">${data.department}</span>
+        </div>
+        <div class="leave-detail-row">
+          <span class="leave-detail-label">Phone</span>
+          <span class="leave-detail-value">${data.phone}</span>
+        </div>
+      </div>
+
+      <div class="leave-detail-card">
+        <div class="leave-detail-row">
+          <span class="leave-detail-label">Leave Type</span>
+          <span class="leave-detail-value">${data.leave_type}</span>
+        </div>
+        <div class="leave-detail-row">
+          <span class="leave-detail-label">Start Date</span>
+          <span class="leave-detail-value">${date(data.start_date)}</span>
+        </div>
+        <div class="leave-detail-row">
+          <span class="leave-detail-label">End Date</span>
+          <span class="leave-detail-value">${date(data.end_date)}</span>
+        </div>
+        <div class="leave-detail-row">
+          <span class="leave-detail-label">Status</span>
+          <span class="leave-detail-value">${data.status}</span>
+        </div>
+      </div>
+
+      <div class="leave-detail-card">
+        <div class="leave-detail-label" style="margin-bottom:10px">Reason / Notes:</div>
+        <div id="reason-display" style="font-size:14px;line-height:1.6;color:var(--text-primary)"></div>
+      </div>
+
+      ${isOwner || isAdmin ? `
+      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+        ${data.status === 'pending' ? `
+          <button onclick="deleteLeave(${data.id})" class="btn btn-danger btn-sm">🗑 Delete Request</button>
+        ` : ''}
+        ${isAdmin ? `
+          <button onclick="updateStatus(${data.id},'approved')" class="btn btn-success btn-sm">✅ Approve</button>
+          <button onclick="updateStatus(${data.id},'rejected')" class="btn btn-danger btn-sm">❌ Reject</button>
+        ` : ''}
+      </div>` : `
+      <div class="alert alert-info" style="margin-top:16px">
+        ℹ️ You are viewing a leave request that does not belong to you.
+        This may indicate an <strong>IDOR vulnerability</strong> (Insecure Direct Object Reference).
+      </div>`}
+    </div>`;
+
+  // VULNERABILITY: innerHTML used for reason - renders stored XSS!
+  document.getElementById('reason-display').innerHTML = data.reason || '<em class="text-muted">No reason provided</em>';
+}
+
+async function deleteLeave(id) {
+  if (!confirm('Delete this leave request?')) return;
+  await fetch('/api/leave/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+  window.location.href = '/dashboard';
+}
+
+async function updateStatus(id, status) {
+  const res  = await fetch('/api/leave/' + id + '/status', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ status })
+  });
+  const data = await res.json();
+  if (data.success) loadLeave();
+}
+
+function logout() {
+  localStorage.clear();
+  document.cookie = 'token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+  window.location.href = '/login';
+}
+
+loadLeave();
+</script>
+</body>
+</html>

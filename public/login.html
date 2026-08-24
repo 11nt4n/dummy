@@ -1,0 +1,91 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Login - Enterprise Leave Portal</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="auth-bg">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="logo-icon">🏢</div>
+      <h1>Enterprise Leave Portal</h1>
+      <p>Human Resources Management System</p>
+    </div>
+
+    <div id="alert-box" style="display:none"></div>
+
+    <form id="login-form">
+      <div class="form-group">
+        <label class="form-label" for="username">Username</label>
+        <input id="username" name="username" type="text" class="form-input"
+               placeholder="Enter your username" autocomplete="username" required/>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input id="password" name="password" type="password" class="form-input"
+               placeholder="Enter your password" autocomplete="current-password" required/>
+      </div>
+      <button type="submit" class="btn btn-primary" id="login-btn">
+        Sign In
+      </button>
+    </form>
+
+    <div class="auth-footer">
+      Don't have an account? <a href="/register">Register here</a>
+    </div>
+
+    <div class="divider"></div>
+    <div style="background:rgba(15,23,42,0.6);border:1px solid var(--dark-border);border-radius:10px;padding:14px;font-size:12px;color:var(--text-muted);">
+      <div style="font-weight:600;color:var(--text-secondary);margin-bottom:8px;">📋 Demo Credentials</div>
+      <div>admin / Admin@2024!</div>
+      <div>john.doe / JohnD@123</div>
+      <div>jane.smith / JaneS@456</div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('login-btn');
+  btn.textContent = 'Signing in...';
+  btn.disabled = true;
+
+  const username = document.getElementById('username').value;
+  const password = document.getElementById('password').value;
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ username, password })
+    });
+    const data = await res.json();
+    if (data.success) {
+      localStorage.setItem('user', JSON.stringify(data.user));
+      localStorage.setItem('token', data.token);
+      window.location.href = '/dashboard';
+    } else {
+      showAlert(data.error || 'Login failed', 'error');
+    }
+  } catch (err) {
+    showAlert('Connection error: ' + err.message, 'error');
+  } finally {
+    btn.textContent = 'Sign In';
+    btn.disabled = false;
+  }
+});
+
+function showAlert(msg, type) {
+  const box = document.getElementById('alert-box');
+  box.style.display = 'flex';
+  box.className = 'alert alert-' + type;
+  box.innerHTML = (type==='error' ? '⚠️' : '✅') + ' ' + msg;
+}
+</script>
+</body>
+</html>

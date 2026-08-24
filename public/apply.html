@@ -1,0 +1,216 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Apply Leave - Enterprise Leave Portal</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-icon">🏢</div>
+      <div class="brand-text"><h2>Leave Portal</h2><span>Enterprise HRMS</span></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-section-title">Main Menu</div>
+        <a href="/dashboard" class="nav-item"><span class="nav-icon">📊</span> Dashboard</a>
+        <a href="/apply"     class="nav-item active"><span class="nav-icon">➕</span> Apply Leave</a>
+        <a href="/profile"   class="nav-item"><span class="nav-icon">👤</span> My Profile</a>
+      </div>
+      <div class="nav-section" id="admin-section" style="display:none">
+        <div class="nav-section-title">Administration</div>
+        <a href="/admin" class="nav-item"><span class="nav-icon">⚙️</span> Admin Panel</a>
+      </div>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-info">
+        <div class="user-avatar" id="sidebar-avatar">?</div>
+        <div class="user-details">
+          <div class="u-name" id="sidebar-name">Loading...</div>
+          <div class="u-role" id="sidebar-role">--</div>
+        </div>
+      </div>
+      <button class="nav-item" onclick="logout()" style="margin-top:8px;color:var(--danger)">
+        <span class="nav-icon">🚪</span> Logout
+      </button>
+    </div>
+  </aside>
+
+  <div class="main-content">
+    <div class="topbar">
+      <div class="topbar-left">
+        <h1>Apply for Leave</h1>
+        <p>Submit a new leave request</p>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <div style="max-width:640px">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">📝 Leave Request Form</h2>
+          </div>
+          <div id="alert-box" style="display:none"></div>
+          <form id="apply-form">
+            <div class="form-group">
+              <label class="form-label">Leave Type *</label>
+              <select id="leave_type" class="form-input" required>
+                <option value="">-- Select Leave Type --</option>
+                <option value="Annual Leave">Annual Leave</option>
+                <option value="Sick Leave">Sick Leave</option>
+                <option value="Emergency Leave">Emergency Leave</option>
+                <option value="Maternity Leave">Maternity Leave</option>
+                <option value="Paternity Leave">Paternity Leave</option>
+                <option value="Unpaid Leave">Unpaid Leave</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Start Date *</label>
+                <input id="start_date" type="date" class="form-input" required/>
+              </div>
+              <div class="form-group">
+                <label class="form-label">End Date *</label>
+                <input id="end_date" type="date" class="form-input" required/>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Duration</label>
+              <div id="duration-info" style="padding:10px 14px;background:rgba(15,23,42,0.6);border:1px solid var(--dark-border);border-radius:10px;font-size:13px;color:var(--text-secondary)">
+                Select dates to calculate duration
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Reason / Notes *</label>
+              <textarea id="reason" class="form-input" rows="4"
+                placeholder="Please provide a reason for your leave request..."
+                required style="resize:vertical"></textarea>
+              <div class="text-muted" style="margin-top:6px">Note: Reason will be visible to HR and your manager</div>
+            </div>
+            <div style="display:flex;gap:12px;margin-top:8px">
+              <a href="/dashboard" class="btn btn-secondary" style="flex:1;text-align:center">Cancel</a>
+              <button type="submit" class="btn btn-primary" id="submit-btn" style="flex:2">Submit Request</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Leave Balance Card -->
+        <div class="card" style="margin-top:16px">
+          <div class="card-header"><h2 class="card-title">📊 My Leave Balance</h2></div>
+          <div id="balance-info" class="loading">Loading balance...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const token = localStorage.getItem('token');
+const user  = JSON.parse(localStorage.getItem('user') || '{}');
+if (!token) window.location.href = '/login';
+
+document.getElementById('sidebar-name').textContent = user.full_name || user.username;
+document.getElementById('sidebar-role').textContent  = user.role;
+document.getElementById('sidebar-avatar').textContent = (user.full_name || user.username || '?')[0].toUpperCase();
+if (user.role === 'admin') document.getElementById('admin-section').style.display = '';
+
+// Set min date to today
+const today = new Date().toISOString().split('T')[0];
+document.getElementById('start_date').min = today;
+document.getElementById('end_date').min   = today;
+
+// Calculate duration
+function calcDuration() {
+  const s = document.getElementById('start_date').value;
+  const e = document.getElementById('end_date').value;
+  if (s && e) {
+    const days = Math.ceil((new Date(e) - new Date(s)) / (1000*60*60*24)) + 1;
+    document.getElementById('duration-info').textContent = days + ' working day(s)';
+    document.getElementById('duration-info').style.color = 'var(--primary-light)';
+  }
+}
+document.getElementById('start_date').addEventListener('change', calcDuration);
+document.getElementById('end_date').addEventListener('change', calcDuration);
+
+// Load balance
+async function loadBalance() {
+  const res  = await fetch('/api/profile', { headers: { Authorization: 'Bearer ' + token } });
+  const data = await res.json();
+  if (data.balance) {
+    const b = data.balance;
+    document.getElementById('balance-info').innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="leave-detail-card">
+          <div style="font-size:13px;color:var(--text-secondary);margin-bottom:8px">Annual Leave</div>
+          <div style="font-size:24px;font-weight:700;color:var(--primary-light)">${b.annual_total - b.annual_used}</div>
+          <div class="text-muted">of ${b.annual_total} days remaining</div>
+          <div style="height:4px;background:var(--dark-border);border-radius:2px;margin-top:10px">
+            <div style="height:100%;width:${Math.round((b.annual_used/b.annual_total)*100)}%;background:var(--primary);border-radius:2px"></div>
+          </div>
+        </div>
+        <div class="leave-detail-card">
+          <div style="font-size:13px;color:var(--text-secondary);margin-bottom:8px">Sick Leave</div>
+          <div style="font-size:24px;font-weight:700;color:var(--secondary)">${b.sick_total - b.sick_used}</div>
+          <div class="text-muted">of ${b.sick_total} days remaining</div>
+          <div style="height:4px;background:var(--dark-border);border-radius:2px;margin-top:10px">
+            <div style="height:100%;width:${Math.round((b.sick_used/b.sick_total)*100)}%;background:var(--secondary);border-radius:2px"></div>
+          </div>
+        </div>
+      </div>`;
+  }
+}
+
+document.getElementById('apply-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true;
+  btn.textContent = 'Submitting...';
+
+  const payload = {
+    leave_type: document.getElementById('leave_type').value,
+    start_date: document.getElementById('start_date').value,
+    end_date:   document.getElementById('end_date').value,
+    reason:     document.getElementById('reason').value
+  };
+
+  try {
+    const res  = await fetch('/api/leave', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.success) {
+      showAlert('Leave request submitted! ID: #' + data.id, 'success');
+      setTimeout(() => window.location.href = '/dashboard', 1500);
+    } else {
+      showAlert(data.error || 'Failed to submit', 'error');
+    }
+  } catch(err) {
+    showAlert('Connection error', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Submit Request';
+  }
+});
+
+function showAlert(msg, type) {
+  const box = document.getElementById('alert-box');
+  box.style.display = 'flex';
+  box.className = 'alert alert-' + type;
+  box.innerHTML = (type==='error'?'⚠️':'✅') + ' ' + msg;
+}
+
+function logout() {
+  localStorage.clear();
+  document.cookie = 'token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+  window.location.href = '/login';
+}
+
+loadBalance();
+</script>
+</body>
+</html>
